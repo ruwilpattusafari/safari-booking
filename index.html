@@ -52,11 +52,11 @@ async function run(){const p=P(),s=p.session;$('mbw').hidden=s=='evening';$('mlw
 if(!p.date){$('q').textContent='';plan=null;return}
 try{const r=await fetch(SB+'/rest/v1/rpc/plan_booking',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({p})});plan=await r.json();if(!r.ok)throw 0}catch(e){plan=null;$('q').textContent='…';return}
 const q=$('q');q.textContent='';plan.errors.forEach(x=>{const d=document.createElement('div');d.className='err';d.textContent=x;q.appendChild(d)});if(plan.errors.length)return;
-let tot=p.adults*plan.price_adult,h=[t('price')+': <b>LKR '+plan.price_adult.toLocaleString()+'</b>'];
-p.kids.forEach(k=>{if(k.age>=6)tot+=plan.price_child;else if(k.seat=='own')tot+=plan.price_small});
+let tot=p.adults*plan.price_adult,h=[t('price')+': <b>LKR '+plan.price_adult.toLocal
+let h=[t('price')+': <b>LKR '+plan.price_adult.toLocaleString()+'</b>'];
 if(p.kids.some(k=>k.age>=6))h.push(t('child')+': LKR '+plan.price_child.toLocaleString());if(p.kids.some(k=>k.age<=5&&k.seat=='own'))h.push(t('small')+': LKR '+plan.price_small.toLocaleString());
 tot+=p.meals.b*PR.b*(s!='evening')+p.meals.l*PR.l*(s=='full');h.push('<span class="m">'+plan.seats_left+' '+t('left')+'</span>');h.push(t('total')+': <b>LKR '+tot.toLocaleString()+'</b>');
-q.insertAdjacentHTML('beforeend',h.join('<br>'))}
+h.push('<span class="m">'+plan.seats_left+' '+t('left')+'</span>');
 document.querySelectorAll('input,select,textarea').forEach(e=>e.addEventListener('input',quote));
 $('go').onclick=async()=>{const p=P(),e=$('e');e.textContent='';const bad=!p.name.trim()?'Enter your full name.':!/^\+\d{8,15}$/.test(p.whatsapp.replace(/[\s-]/g,''))?'Include your country code, for example +447700900123.':!p.terms?'Please tick the price-change agreement.':plan&&plan.errors.length?plan.errors[0]:'';
 if(bad){e.className='err';e.textContent=bad;return}$('go').disabled=true;
