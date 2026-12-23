@@ -22,9 +22,12 @@ button.add{margin-top:8px;background:#e8eef8;border:0;border-radius:12px;padding
 .go{width:100%;padding:16px;border:0;border-radius:16px;background:var(--b);color:#fff;font-size:18px;font-weight:700}.go:disabled{opacity:.5}
 .m{color:var(--m);font-size:14px}.ok{background:#e6f6ee;border-radius:14px;padding:14px}.wa{display:block;text-align:center;background:#1fa855;color:#fff;border-radius:14px;padding:14px;margin-top:10px;font-weight:700;text-decoration:none}
 .seats{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
-.seat{width:44px;height:44px;border-radius:10px;border:2px solid #b9c6da;display:flex;align-items:center;justify-content:center;font-weight:700;user-select:none;background:#fff;font-size:18px}
+.seat{width:48px;height:48px;border-radius:12px;border:2px solid #b9c6da;display:flex;align-items:center;justify-content:center;font-weight:700;user-select:none;background:#fff;font-size:16px}
 .seat.sel{background:#0a6be8;border-color:#0a6be8;color:#fff}
 .seat.off{background:#d9e0ea;color:#9aa6b8;border-color:#d9e0ea}
+.legend{display:flex;gap:12px;margin:8px 0;font-size:12px;color:#5b6678;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend .box{width:12px;height:12px;border-radius:4px;display:inline-block}
 .mealbox{background:#f4f7fb;border-radius:12px;padding:10px;margin-top:8px;font-size:14px}
 .mealbox ul{margin:6px 0 0 16px;padding:0}
 .qa{border-top:1px solid var(--l);padding:10px 0}.qa b{display:block}
@@ -55,6 +58,11 @@ footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
 <label>Date</label><input type="date" id="d">
 <label>Safari</label><select id="s"><option value="morning">Morning Safari (6:00 AM – 11:00 AM)</option><option value="evening">Evening Safari (1:00 PM – 6:00 PM)</option><option value="full">Full-Day Safari (6:00 AM – 6:00 PM)</option></select>
 <div class="m">5 seats per jeep. More travellers = lower price per person.</div>
+<div class="legend">
+<span><span class="box" style="background:#fff;border:1px solid #b9c6da"></span> Available</span>
+<span><span class="box" style="background:#0a6be8"></span> Selected</span>
+<span><span class="box" style="background:#d9e0ea"></span> Booked</span>
+</div>
 <div id="seats" class="seats"></div>
 <label>Adults (12+)</label>
 <div class="stepper"><button type="button" id="aminus">−</button><input type="number" id="a" min="1" max="8" value="2"><button type="button" id="aplus">+</button></div>
@@ -103,7 +111,7 @@ const QA=[
 ];
 const $=i=>document.getElementById(i);
 let tok='dev',tm;
-function drawSeats(){const box=$('seats');box.innerHTML='';const used=window._seatsUsed||0;const mine=window._mySeats||0;for(let i=1;i<=5;i++){const s=document.createElement('div');let cls='seat';if(i<=used)cls+=' off';else if(i<=used+mine)cls+=' sel';s.className=cls;s.textContent=i<=used?'✕':(i<=used+mine?'●':'👤');box.appendChild(s)}}
+function drawSeats(){const box=$('seats');box.innerHTML='';const used=window._seatsUsed||0;const mine=window._mySeats||0;for(let i=1;i<=5;i++){const s=document.createElement('div');let cls='seat';if(i<=used)cls+=' off';else if(i<=used+mine)cls+=' sel';s.className=cls;s.textContent=i;box.appendChild(s)}}
 function kid(){const k=document.createElement('div');k.className='kid';let o='<select class="ag"><option value=""></option>';for(let i=0;i<12;i++)o+='<option>'+i+'</option>';k.innerHTML=o+'</select><select class="seat"><option value="lap">On lap (free)</option><option value="own">Own seat</option></select><button type="button" class="add" style="margin:0">✕</button>';k.querySelector('button').onclick=()=>{k.remove();quote();updVeh()};$('kids').appendChild(k);k.onchange=()=>{const a=k.querySelector('.ag').value;k.querySelector('.seat').hidden=a===''||+a>5;quote();updVeh()};k.querySelector('.seat').hidden=true}
 $('addkid').onclick=kid;
 function updVeh(){const tr=$('tr').value;$('veh').hidden=tr!=='anuradhapura';if(tr!=='anuradhapura')return;const tot=(+$('a').value||0)+document.querySelectorAll('.kid').length;const half=$('s').value!=='full';$('vh').innerHTML=VEH.filter(v=>v.m>=tot).map(v=>'<option value="'+v.v+'">'+v.v+' ('+v.m+' seats) - LKR '+(half?v.h:v.f).toLocaleString()+'</option>').join('')}
@@ -113,7 +121,7 @@ let plan=null;function quote(){clearTimeout(tm);tm=setTimeout(run,300)}
 async function run(){const p=P(),s=p.session;$('mbw').hidden=s=='evening';$('mlw').hidden=s!='full';$('meals').hidden=s=='evening';$('tx').hidden=p.transport.type=='none'||p.transport.type=='anuradhapura';if(!p.date){$('q').textContent='';plan=null;return}
 try{const r=await fetch(SB+'/rest/v1/rpc/plan_booking',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({p})});plan=await r.json();if(!r.ok)throw 0}catch(e){plan=null;$('q').textContent='…';return}
 try{const occ=await fetch(SB+'/rest/v1/rpc/get_day_occupancy',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({p_date:p.date,p_session:s})}).then(r=>r.json());if(occ&&occ.total_bookings>0){const jeeps=occ.jeeps.map(j=>'Jeep '+j.jeep_no+': '+(j.seats_left>0?(j.used+'/'+((j.used||0)+(j.seats_left||0))):'Full')).join(' · ');$('q').insertAdjacentHTML('beforeend','<div class="m" style="margin-top:6px"><b>'+occ.total_bookings+' booking'+(occ.total_bookings>1?'s':'')+' already on this date</b> ('+jeeps+')</div>')}else{$('q').insertAdjacentHTML('beforeend','<div class="m" style="margin-top:6px">No bookings yet for this date — be the first!</div>')}}catch(e){}
-window._seatsUsed=plan.seats_in_jeep?plan.seats_in_jeep-plan.seats_left:0;window._mySeats=plan.seated||0;drawSeats();
+window._seatsUsed=(plan.seats_in_jeep&&plan.seated)?plan.seats_in_jeep-plan.seated:0;window._mySeats=plan.seated||0;drawSeats();
 const q=$('q');q.textContent='';if(plan.errors&&plan.errors.length){plan.errors.forEach(x=>{const d=document.createElement('div');d.className='err';d.textContent=x;q.appendChild(d)});return}
 let h=['Safari price per adult: <b>LKR '+plan.price_adult.toLocaleString()+'</b>'];if(p.kids.some(k=>k.age>=6))h.push('Child 6–11: LKR '+plan.price_child.toLocaleString());if(p.kids.some(k=>k.age<=5&&k.seat=='own'))h.push('Child under 6, own seat: LKR '+plan.price_small.toLocaleString());h.push('<span class="m">'+plan.seats_left+' seats left</span>');q.insertAdjacentHTML('beforeend',h.join('<br>'));
 showPreview(p,plan)}
@@ -133,3 +141,101 @@ catch(x){e.className='err';e.textContent=x.message;$('go').disabled=false}};
 function drawQA(){const box=$('qabox');box.innerHTML='';QA.forEach(x=>{const d=document.createElement('div');d.className='qa';d.innerHTML='<b>'+x.q+'</b>'+x.a;box.appendChild(d)})}
 const today=new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);$('d').min=today;$('d').value='';drawSeats();drawQA();
 </script></body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wilpattu Shared Safari – Book a seat</title>
+<style>
+:root{--n:#0a1f44;--a:#ffb81c;--b:#0a6be8;--bg:#eef2f7;--m:#5b6678;--l:#dde3ec;font-family:Inter,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#14213d;line-height:1.5}
+header{background:linear-gradient(rgba(10,31,68,.85),rgba(10,31,68,.95));min-height:360px;display:flex;flex-direction:column;justify-content:space-between;color:#fff;padding:16px 18px 40px}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+.brand{font-weight:800;font-size:18px}
+header h1{margin:0;font-size:36px;line-height:1.05}header h1 b{color:var(--a)}
+header p{margin:8px 0 0;opacity:.9}
+.hero-cta{display:inline-block;padding:14px 28px;background:var(--b);color:#fff;border-radius:14px;font-weight:700;text-decoration:none;margin-top:16px}
+main{max-width:520px;margin:-24px auto 40px;padding:0 12px}
+.card{background:#fff;border-radius:20px;padding:16px;margin-bottom:12px;box-shadow:0 4px 20px rgba(10,31,68,.06)}
+label{display:block;font-weight:600;margin:12px 0 4px}input,select,textarea{width:100%;padding:12px;border:1px solid var(--l);border-radius:12px;font:16px inherit;background:#fff}
+.row{display:flex;gap:8px}.row>*{flex:1}.kid{display:flex;gap:8px;margin-top:8px}.kid select{flex:1}
+button.add{margin-top:8px;background:#e8eef8;border:0;border-radius:12px;padding:10px 14px;font-weight:600}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-weight:400}.chk input{width:22px;height:22px}
+.q{background:#e8eef8;border-radius:14px;padding:12px;margin:12px 0}.q b{font-size:24px;color:#b45f06}.err{background:#fdecea;color:#a12622;border-radius:10px;padding:8px 10px;margin:6px 0}
+.go{width:100%;padding:16px;border:0;border-radius:16px;background:var(--b);color:#fff;font-size:18px;font-weight:700}.go:disabled{opacity:.5}
+.m{color:var(--m);font-size:14px}.ok{background:#e6f6ee;border-radius:14px;padding:14px}.wa{display:block;text-align:center;background:#1fa855;color:#fff;border-radius:14px;padding:14px;margin-top:10px;font-weight:700;text-decoration:none}
+.seats{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.seat{width:48px;height:48px;border-radius:12px;border:2px solid #b9c6da;display:flex;align-items:center;justify-content:center;font-weight:700;user-select:none;background:#fff;font-size:16px}
+.seat.sel{background:#0a6be8;border-color:#0a6be8;color:#fff}
+.seat.off{background:#d9e0ea;color:#9aa6b8;border-color:#d9e0ea}
+.legend{display:flex;gap:12px;margin:8px 0;font-size:12px;color:#5b6678;flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend .box{width:12px;height:12px;border-radius:4px;display:inline-block}
+.mealbox{background:#f4f7fb;border-radius:12px;padding:10px;margin-top:8px;font-size:14px}
+.mealbox ul{margin:6px 0 0 16px;padding:0}
+.qa{border-top:1px solid var(--l);padding:10px 0}.qa b{display:block}
+.pv{background:#e8eef8;border-radius:14px;padding:12px;margin:12px 0;font-size:14px}
+.pv b{color:#b45f06}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper input{text-align:center}
+.stepper button{width:42px;height:42px;border-radius:12px;border:1px solid var(--l);background:#e8eef8;font-size:20px;font-weight:700;flex:none}
+footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
+</style></head><body>
+<header>
+<nav>
+<div class="brand">🦁 Wilpattu</div>
+<div style="display:flex;gap:14px;align-items:center">
+<a href="#f">Book</a>
+<a href="#qa">FAQ</a>
+<a href="https://wa.me/94760350784">WhatsApp</a>
+</div>
+</nav>
+<div>
+<h1>Wilpattu<br><b>Shared Safari</b></h1>
+<p>Share a jeep with up to 5 travellers</p>
+<a href="#f" class="hero-cta">Book Now</a>
+</div>
+</header>
+<main>
+<form id="f" class="card" onsubmit="return false">
+<label>Date</label><input type="date" id="d">
+<label>Safari</label><select id="s"><option value="morning">Morning Safari (6:00 AM – 11:00 AM)</option><option value="evening">Evening Safari (1:00 PM – 6:00 PM)</option><option value="full">Full-Day Safari (6:00 AM – 6:00 PM)</option></select>
+<div class="m">5 seats per jeep. More travellers = lower price per person.</div>
+<div class="legend">
+<span><span class="box" style="background:#fff;border:1px solid #b9c6da"></span> Available</span>
+<span><span class="box" style="background:#0a6be8"></span> Selected</span>
+<span><span class="box" style="background:#d9e0ea"></span> Booked</span>
+</div>
+<div id="seats" class="seats"></div>
+<label>Adults (12+)</label>
+<div class="stepper"><button type="button" id="aminus">−</button><input type="number" id="a" min="1" max="8" value="2"><button type="button" id="aplus">+</button></div>
+<label>Children (0–11)</label><div id="kids"></div><button type="button" class="add" id="addkid">+ Add a child</button>
+<div id="meals"><label>Meals (optional)</label>
+<div class="row">
+<div id="mbw"><span class="m">Breakfast LKR 1,500 per person</span><div class="stepper"><button type="button" id="mbminus">−</button><input type="number" id="mb" min="0" value="0"><button type="button" id="mbplus">+</button></div><div class="mealbox"><b>Breakfast</b><ul><li>5 pancakes</li><li>Fresh fruit</li><li>500ml drinking water</li><li>Milo</li></ul></div></div>
+<div id="mlw"><span class="m">Lunch LKR 2,500 per person</span><div class="stepper"><button type="button" id="mlminus">−</button><input type="number" id="ml" min="0" value="0"><button type="button" id="mlplus">+</button></div><div class="mealbox"><b>Lunch</b><ul><li>Rice</li><li>Chicken curry</li><li>3 vegetable curries</li><li>Yoghurt</li><li>Fresh fruit</li><li>1.5L drinking water</li></ul></div></div>
+</div>
+<p class="m">Meals are optional and can be arranged according to your preference.</p></div>
+<label>Allergies or dietary notes (optional)</label><textarea id="al" rows="2"></textarea>
+<label>Transport (optional)</label><select id="tr"><option value="none">No transport</option><option value="free">Free pickup (hotels within 5 km)</option><option value="anuradhapura">Return from Anuradhapura</option><option value="other">Other starting place</option></select>
+<div id="veh" hidden><label>Vehicle (from Anuradhapura)</label><select id="vh"></select></div>
+<div id="tx" hidden><input id="tf" placeholder="Pickup location"><input id="th" placeholder="Pickup hotel name" style="margin-top:8px"><input id="ta" placeholder="Pickup address" style="margin-top:8px"><input id="tm" placeholder="Google Maps link (optional)" style="margin-top:8px"><p class="m">Your host will reply with the transport price.</p></div>
+<label class="chk"><input type="checkbox" id="nat"><span>Request a naturalist guide</span></label>
+<div class="m">A naturalist guide costs LKR 5,000 (half-day) or LKR 10,000 (full-day). Shared among jeep passengers only if they agree. If they do not agree, you will need to cover the naturalist cost yourself.</div>
+<div id="q" class="q"></div>
+<label>Full name</label><input id="n" autocomplete="name">
+<label>WhatsApp number (country code +94)</label>
+<div style="display:flex;gap:6px"><span style="padding:12px;border:1px solid var(--l);border-radius:12px;background:#f4f7fb;font-weight:700">+</span><input id="w" placeholder="94760350784" inputmode="tel" style="flex:1"></div>
+<label class="chk"><input type="checkbox" id="tc"><span>I understand the price can change if other travellers join, cancel or don’t show up, and I’ll be notified.</span></label>
+<div id="cf"></div><div id="e"></div>
+<div id="pv" class="pv" hidden></div>
+<button class="go" id="go">Request booking</button><p class="m">No payment now · Pay cash (LKR) on safari day. Card payments are not accepted for shared safaris.</p>
+</form>
+<div id="done" class="card" hidden></div>
+<div class="card" id="qa"><h3>Questions & Answers</h3><div id="qabox"></div></div>
+<div class="card" style="text-align:center"><h3>Contact</h3>
+<p class="m">WhatsApp: +94 76 035 0784</p>
+<a class="wa" href="https://wa.me/94760350784">Message us on WhatsApp</a>
+</div>
+</main>
+<footer>© 2026 Wilpattu Shared Safari · Sri Lanka</footer>
