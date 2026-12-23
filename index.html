@@ -37,6 +37,7 @@ button.add{margin-top:8px;background:#e8eef8;border:0;border-radius:12px;padding
 .stepper input{text-align:center}
 .stepper button{width:42px;height:42px;border-radius:12px;border:1px solid var(--l);background:#e8eef8;font-size:20px;font-weight:700;flex:none}
 footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
+.disabled{opacity:.4;pointer-events:none}
 </style></head><body>
 <header>
 <nav>
@@ -56,6 +57,8 @@ footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
 <main>
 <form id="f" class="card" onsubmit="return false">
 <label>Date</label><input type="date" id="d">
+<div id="dateWarn" class="m" style="color:#a12622;margin-top:6px"></div>
+<div id="afterDate" class="disabled">
 <label>Safari</label><select id="s"><option value="morning">Morning Safari (6:00 AM – 11:00 AM)</option><option value="evening">Evening Safari (1:00 PM – 6:00 PM)</option><option value="full">Full-Day Safari (6:00 AM – 6:00 PM)</option></select>
 <div class="m">5 seats per jeep. More travellers = lower price per person.</div>
 <div class="legend">
@@ -67,6 +70,7 @@ footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
 <label>Adults (12+)</label>
 <div class="stepper"><button type="button" id="aminus">−</button><input type="number" id="a" min="1" max="8" value="2"><button type="button" id="aplus">+</button></div>
 <label>Children (0–11)</label><div id="kids"></div><button type="button" class="add" id="addkid">+ Add a child</button>
+<div id="q" class="q"></div>
 <div id="meals"><label>Meals (optional)</label>
 <div class="row">
 <div id="mbw"><span class="m">Breakfast LKR 1,500 per person</span><div class="stepper"><button type="button" id="mbminus">−</button><input type="number" id="mb" min="0" value="0"><button type="button" id="mbplus">+</button></div><div class="mealbox"><b>Breakfast</b><ul><li>5 pancakes</li><li>Fresh fruit</li><li>500ml drinking water</li><li>Milo</li></ul></div></div>
@@ -79,7 +83,6 @@ footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
 <div id="tx" hidden><input id="tf" placeholder="Pickup location"><input id="th" placeholder="Pickup hotel name" style="margin-top:8px"><input id="ta" placeholder="Pickup address" style="margin-top:8px"><input id="tm" placeholder="Google Maps link (optional)" style="margin-top:8px"><p class="m">Your host will reply with the transport price.</p></div>
 <label class="chk"><input type="checkbox" id="nat"><span>Request a naturalist guide</span></label>
 <div class="m">A naturalist guide costs LKR 5,000 (half-day) or LKR 10,000 (full-day). Shared among jeep passengers only if they agree. If they do not agree, you will need to cover the naturalist cost yourself.</div>
-<div id="q" class="q"></div>
 <label>Full name</label><input id="n" autocomplete="name">
 <label>WhatsApp number (country code +94)</label>
 <div style="display:flex;gap:6px"><span style="padding:12px;border:1px solid var(--l);border-radius:12px;background:#f4f7fb;font-weight:700">+</span><input id="w" placeholder="94760350784" inputmode="tel" style="flex:1"></div>
@@ -87,6 +90,7 @@ footer{text-align:center;padding:20px;color:var(--m);font-size:14px}
 <div id="cf"></div><div id="e"></div>
 <div id="pv" class="pv" hidden></div>
 <button class="go" id="go">Request booking</button><p class="m">No payment now · Pay cash (LKR) on safari day. Card payments are not accepted for shared safaris.</p>
+</div>
 </form>
 <div id="done" class="card" hidden></div>
 <div class="card" id="qa"><h3>Questions & Answers</h3><div id="qabox"></div></div>
@@ -118,7 +122,10 @@ function updVeh(){const tr=$('tr').value;$('veh').hidden=tr!=='anuradhapura';if(
 $('tr').onchange=updVeh;$('a').onchange=updVeh;document.addEventListener('change',e=>{if(e.target.closest('.kid'))updVeh()});
 function P(){return{date:$('d').value,session:$('s').value,adults:+$('a').value||0,kids:[...document.querySelectorAll('.kid')].map(k=>{const a=k.querySelector('.ag').value;return{age:a===''?null:+a,seat:k.querySelector('.seat').value}}),naturalist:$('nat').checked,meals:{b:+$('mb').value||0,l:+$('ml').value||0},allergy:$('al').value,transport:{type:$('tr').value,from:$('tf').value,hotel:$('th').value,address:$('ta').value,maps:$('tm').value,vehicle:$('vh').value||null},name:$('n').value,whatsapp:'+'+$('w').value.replace(/\D/g,''),terms:$('tc').checked}}
 let plan=null;function quote(){clearTimeout(tm);tm=setTimeout(run,300)}
-async function run(){const p=P(),s=p.session;$('mbw').hidden=s=='evening';$('mlw').hidden=s!='full';$('meals').hidden=s=='evening';$('tx').hidden=p.transport.type=='none'||p.transport.type=='anuradhapura';if(!p.date){$('q').textContent='';plan=null;return}
+async function run(){const p=P(),s=p.session;
+if(!p.date){$('dateWarn').textContent='Please select your safari date first.';$('afterDate').classList.add('disabled');$('q').textContent='';plan=null;return}
+$('dateWarn').textContent='';$('afterDate').classList.remove('disabled');
+$('mbw').hidden=s=='evening';$('mlw').hidden=s!='full';$('meals').hidden=s=='evening';$('tx').hidden=p.transport.type=='none'||p.transport.type=='anuradhapura';
 try{const r=await fetch(SB+'/rest/v1/rpc/plan_booking',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({p})});plan=await r.json();if(!r.ok)throw 0}catch(e){plan=null;$('q').textContent='…';return}
 try{const occ=await fetch(SB+'/rest/v1/rpc/get_day_occupancy',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({p_date:p.date,p_session:s})}).then(r=>r.json());if(occ&&occ.total_bookings>0){const jeeps=occ.jeeps.map(j=>'Jeep '+j.jeep_no+': '+(j.seats_left>0?(j.used+'/'+((j.used||0)+(j.seats_left||0))):'Full')).join(' · ');$('q').insertAdjacentHTML('beforeend','<div class="m" style="margin-top:6px"><b>'+occ.total_bookings+' booking'+(occ.total_bookings>1?'s':'')+' already on this date</b> ('+jeeps+')</div>')}else{$('q').insertAdjacentHTML('beforeend','<div class="m" style="margin-top:6px">No bookings yet for this date — be the first!</div>')}}catch(e){}
 window._seatsUsed=(plan.seats_in_jeep&&plan.seated)?plan.seats_in_jeep-plan.seated:0;window._mySeats=plan.seated||0;drawSeats();
@@ -140,11 +147,11 @@ $('mbminus').onclick=()=>{const m=$('mb');m.value=Math.max(0,(+m.value||0)-1);qu
 $('mbplus').onclick=()=>{const m=$('mb');m.value=(+m.value||0)+1;quote()};
 $('mlminus').onclick=()=>{const m=$('ml');m.value=Math.max(0,(+m.value||0)-1);quote()};
 $('mlplus').onclick=()=>{const m=$('ml');m.value=(+m.value||0)+1;quote()};
-$('go').onclick=async()=>{const p=P(),e=$('e');e.textContent='';const bad=!p.name.trim()?'Enter your full name.':!/^\+?\d{9,15}$/.test(p.whatsapp)?'Enter a valid WhatsApp number.':!p.terms?'Please tick the price-change agreement.':plan&&plan.errors.length?plan.errors[0]:'';if(bad){e.className='err';e.textContent=bad;return}$('go').disabled=true;
+$('go').onclick=async()=>{const p=P(),e=$('e');e.textContent='';if(!p.date){$('dateWarn').textContent='Please select your safari date first.';return}const bad=!p.name.trim()?'Enter your full name.':!/^\+?\d{9,15}$/.test(p.whatsapp)?'Enter a valid WhatsApp number.':!p.terms?'Please tick the price-change agreement.':plan&&plan.errors.length?plan.errors[0]:'';if(bad){e.className='err';e.textContent=bad;return}$('go').disabled=true;
 try{const r=await fetch(SB+'/functions/v1/book',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({payload:p,turnstile:tok})});const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||'Error');
 const msg='*New Booking Request* '+j.ref+'\n'+p.name+'\n'+p.date+' · '+p.session+'\nAdults: '+p.adults+'\nWhatsApp: '+p.whatsapp;
 $('f').hidden=true;const d=$('done');d.hidden=false;d.innerHTML='<h2>Request received</h2><div class="ok"></div><p class="m">Pending confirmation. We will confirm on WhatsApp shortly.</p><a class="wa" target="_blank" rel="noopener">Message us on WhatsApp</a>';d.querySelector('.ok').textContent=j.ref+' · '+p.name;const a=d.querySelector('a');a.href='https://wa.me/'+WA+'?text='+encodeURIComponent(msg);scrollTo(0,0)}
 catch(x){e.className='err';e.textContent=x.message;$('go').disabled=false}};
 function drawQA(){const box=$('qabox');box.innerHTML='';QA.forEach(x=>{const d=document.createElement('div');d.className='qa';d.innerHTML='<b>'+x.q+'</b>'+x.a;box.appendChild(d)})}
-const today=new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);$('d').min=today;$('d').value='';drawSeats();drawQA();
+const today=new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);$('d').min=today;$('d').value='';drawSeats();drawQA();run();
 </script></body></html>
