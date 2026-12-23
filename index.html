@@ -95,4 +95,48 @@ if(SITEKEY){window.tsReady=()=>turnstile.render('#ts',{sitekey:SITEKEY,callback:
 function seats(used,mine){const u=Math.max(0,Math.min(5,Number(used)||0)),m=Math.max(0,Math.min(5-u,Number(mine)||0));$('seats').innerHTML=[1,2,3,4,5].map(i=>'<div class="seat'+(i<=u?' off':i<=u+m?' sel':'')+'">'+i+'</div>').join('')}
 function kid(){const k=document.createElement('div');k.className='kid';k.innerHTML='<select class="ag" aria-label="Child age"><option value="">Age</option>'+[...Array(12).keys()].map(i=>'<option>'+i+'</option>').join('')+'</select><select class="kseat" hidden><option value="lap">On lap (free)</option><option value="own">Own seat</option></select><button type="button" class="add">✕</button>';k.querySelector('button').onclick=()=>{k.remove();change()};$('kids').appendChild(k);change()}
 $('addkid').onclick=kid;
-function updVeh(){const tr=$('tr').value,on=tr==='anuradhapura';$('veh').hidden=!on;$('tx').hidden=tr==='none';if(!on)return;const tot=(+$('a').value||0)+all('.kid').length,half=$('s').value!=='full',old=$('vh').value;const list=VEH.filter(v=>v.m>=tot);$('vh').innerHTML=list.length?list.map(v=>'<option value="'+v.v
+function updVeh(){const tr=$('tr').value,on=tr==='anuradhapura';$('veh').hidden=!on;$('tx').hidden=tr==='none';if(!on)return;const tot=(+$('a').value||0)+all('.kid').length,half=$('s').value!=='full',old=$('vh').value;const list=VEH.filter(v=>v.m>=tot);$('vh').innerHTML=list.length?list.map(v=>'<option value="'+v.v+'">'+v.v+' ('+v.m+' seats) - '+rs(half?v.h:v.f)+'</option>').join(''):'<option value="">No single vehicle fits. We will arrange it.</option>';if(list.some(v=>v.v===old))$('vh').value=old}
+function P(){const s=$('s').value,tr=$('tr').value;return{date:$('d').value,session:s,adults:+$('a').value||0,kids:all('.kid').map(k=>{const a=k.querySelector('.ag').value,age=a===''?null:+a;return{age,seat:age!==null&&age>5?'own':k.querySelector('.kseat').value}}),naturalist:$('nat').checked,meals:{b:s==='evening'?0:+$('mb').value||0,l:s==='full'?+$('ml').value||0:0},allergy:s==='evening'?'':$('al').value,transport:{type:tr,from:$('tf').value,hotel:$('th').value,address:$('ta').value,maps:$('tm').value,vehicle:tr==='anuradhapura'?$('vh').value||null:null},name:$('n').value.trim(),whatsapp:'+'+$('w').value.replace(/\D/g,''),terms:$('tc').checked}}
+function change(){all('.kid').forEach(k=>{const a=k.querySelector('.ag').value;k.querySelector('.kseat').hidden=a===''||+a>5});const s=$('s').value;$('meals').hidden=s==='evening';$('mlw').hidden=s!=='full';updVeh();plan=null;seq++;clearTimeout(tm);tm=setTimeout(run,300)}
+$('f').addEventListener('input',change);$('f').addEventListener('change',change);
+all('[data-t]').forEach(b=>b.onclick=()=>{const i=$(b.dataset.t);i.value=Math.min(+i.max||99,Math.max(+i.min,(+i.value||0)+ +b.dataset.d));change()});
+const rpc=(f,body)=>fetch(SB+'/rest/v1/rpc/'+f,{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>null);if(!r.ok)throw new Error(j&&j.message?j.message:'HTTP '+r.status);return j});
+function estimate(p,pl){const priceAdult=Number(pl.price_adult)||0,priceChild=Number(pl.price_child)||0;
+const rows=[['Safari, adults ('+p.adults+' × '+rs(priceAdult)+')',p.adults*priceAdult]];
+const c=p.kids.filter(k=>k.age>5).length;if(c)rows.push(['Safari, children 6–11 ('+c+')',c*priceChild]);
+if(p.meals.b)rows.push(['Breakfast',p.meals.b*PR.b]);if(p.meals.l)rows.push(['Lunch',p.meals.l*PR.l]);
+const v=p.transport.type==='anuradhapura'?VEH.find(x=>x.v===p.transport.vehicle):null;if(v)rows.push([v.v+' transport',p.session==='full'?v.f:v.h]);
+let h='<b>Safari price per adult: '+rs(priceAdult)+'</b><br>'+rows.slice(1).map(r=>r[0]+': '+rs(r[1])+'<br>').join('')+'<b>Estimated total: '+rs(rows.reduce((t,r)=>t+r[1],0))+'</b>';
+const not=[];if(p.kids.some(k=>k.age!==null&&k.age<6&&k.seat==='own'))not.push('own seat for a child under 6');if(p.naturalist)not.push('naturalist');if(p.transport.type==='other'||(p.transport.type==='anuradhapura'&&!v))not.push('transport');
+if(not.length)h+='<div class="m">Not included yet: '+not.join(', ')+'. We will confirm the cost on WhatsApp.</div>';return h}
+function run(){const p=P(),n=seq,q=$('q');$('dateWarn').hidden=!!p.date;$('afterDate').classList.toggle('disabled',!p.date);$('pv').hidden=true;if(!p.date){inflight=null;q.textContent='Select a date to see the price.';seats(0,0);return Promise.resolve()}
+q.textContent='Checking price…';
+const job=(async()=>{try{const [a,o]=await Promise.allSettled([rpc('plan_booking',{p}),rpc('get_day_occupancy',{p_date:p.date,p_session:p.session})]);
+if(n!==seq)return;
+if(a.status==='rejected'){q.innerHTML='<div class="err">Could not load the price. Check your connection and change any field to try again.</div>';return}
+plan=a.value;const errs=Array.isArray(plan.errors)?plan.errors:[];
+if(errs.length){q.innerHTML=errs.map(x=>'<div class="err">'+esc(x)+'</div>').join('');seats(0,0);return}
+const occ=o.status==='fulfilled'&&o.value;
+const cap=Number(plan.seats_in_jeep)||5;
+const mine=Math.max(0,Number(plan.seated)||0);
+const occJeep=occ&&Array.isArray(occ.jeeps)&&occ.jeeps.find(j=>Number(j.used)>0);
+const used=occJeep?Math.max(0,Number(occJeep.used)||0):Math.max(0,cap-mine-(Number(plan.seats_left)||0));
+seats(used,mine);
+let h=estimate(p,plan)+'<div class="m">'+(Number(plan.seats_left)||0)+' seats left</div>';
+if(occ)h+='<div class="m">'+(occ.total_bookings>0?(Number(occ.total_bookings)||0)+' booking(s) already on this date':'No bookings yet for this date')+'</div>';
+q.innerHTML=h;
+if(p.name){const priceAdult=Number(plan.price_adult)||0,priceChild=Number(plan.price_child)||0;
+$('pv').innerHTML='<b>'+esc(p.name)+'</b><br>'+esc(p.date)+', '+esc(p.session)+' safari<br>Adults: '+p.adults+(p.kids.length?'<br>Children: '+p.kids.map(k=>k.age+' ('+esc(k.seat)+')').join(', '):'')+(p.meals.b?'<br>Breakfast: '+p.meals.b:'')+(p.meals.l?'<br>Lunch: '+p.meals.l:'')+(p.transport.type!=='none'?'<br>Transport: '+esc(p.transport.type)+(p.transport.vehicle?', '+esc(p.transport.vehicle):''):'')+(p.naturalist?'<br>Naturalist: Yes':'')+'<br><b>Safari price per adult: '+rs(priceAdult)+'</b>'+(p.kids.some(k=>k.age>5)?', child 6–11: '+rs(priceChild):'');$('pv').hidden=false}}finally{if(inflight===job)inflight=null}})();
+inflight=job;return job}
+$('go').onclick=async()=>{const e=$('e');e.className='';e.textContent='';
+if(tm){clearTimeout(tm);tm=null;await run()}else if(inflight){await inflight}
+const p=P();
+const bad=!p.date?'Select your safari date.':p.adults+p.kids.length<2?'Minimum 2 guests per booking.':p.kids.some(k=>k.age===null)?'Select the age of each child.':p.kids.filter(k=>k.seat==='lap').length>2?'Only 2 children can sit on laps.':!p.name?'Enter your full name.':!/^\+[1-9]\d{8,14}$/.test(p.whatsapp)?'Enter your WhatsApp number with country code.':!p.terms?'Please tick the price-change agreement.':!plan?'Please wait for the price to load.':Array.isArray(plan.errors)&&plan.errors.length?plan.errors[0]:!tok?'Please complete the security check.':'';
+if(bad){e.className='err';e.textContent=bad;return}$('go').disabled=true;
+try{const r=await fetch(SB+'/functions/v1/book',{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify({payload:p,turnstile:tok})});const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||'Booking failed. Please try again.');
+const msg='*New Booking Request* '+j.ref+'\n'+p.name+'\n'+p.date+', '+p.session+'\nAdults: '+p.adults+', children: '+p.kids.length+'\nWhatsApp: '+p.whatsapp;
+$('f').hidden=true;const d=$('done');d.hidden=false;d.innerHTML='<h2>Request received</h2><div class="ok">'+esc(j.ref+', '+p.name)+'</div><p class="m">Pending confirmation. We will confirm on WhatsApp.</p><a class="wa" target="_blank" rel="noopener">Message us on WhatsApp</a>';d.querySelector('a').href='https://wa.me/'+WA+'?text='+encodeURIComponent(msg);d.scrollIntoView()}
+catch(x){e.className='err';e.textContent=x.message;$('go').disabled=false;if(SITEKEY&&window.turnstile){turnstile.reset();tok=''}}};
+$('qabox').innerHTML=QA.map(x=>'<div class="qa"><b>'+esc(x[0])+'</b>'+esc(x[1])+'</div>').join('');
+$('d').min=new Date(Date.now()+5.5*36e5).toISOString().slice(0,10);$('d').value='';seats(0,0);change();
+</script></body></html>
