@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin – Wilpattu Shared Safari</title>
+<style>
+:root{--n:#0a1f44;--b:#0a6be8;--bg:#eef2f7;--l:#dde3ec;--m:#5b6678;font-family:Inter,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#14213d}
+header{background:var(--n);color:#fff;padding:16px 18px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:20px}
+header button{background:#ffffff33;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer}
+main{max-width:1000px;margin:16px auto;padding:0 12px}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 4px 20px rgba(10,31,68,.06)}
+input,select,button{padding:10px 12px;border-radius:10px;border:1px solid var(--l);font-family:inherit;font-size:15px}
+button{background:var(--b);color:#fff;border:0;font-weight:700;cursor:pointer}
+button.sec{background:#e8eef8;color:#14213d}
+button.red{background:#a12622}
+button.green{background:#1fa855}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--l);padding:8px;text-align:left;vertical-align:top}
+th{background:#f4f7fb;font-weight:700}
+.jeep{margin-bottom:16px}
+.jeep h3{background:#0a1f44;color:#fff;padding:8px 12px;border-radius:10px;margin:0 0 8px;font-size:16px}
+.badge{padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;white-space:nowrap}
+.pending{background:#fff3cd;color:#856404}.confirmed{background:#d4edda;color:#155724}.rejected{background:#f8d7da;color:#721c24}.cancelled{background:#e2e3e5;color:#383d41}.expired{background:#e2e3e5;color:#383d41}
+.err{background:#fdecea;color:#a12622;padding:8px 12px;border-radius:10px;margin:6px 0}
+.m{color:var(--m);font-size:13px}
+.login{max-width:360px;margin:60px auto}
+.login h2{margin:0 0 12px}
+.login input{width:100%;margin-bottom:10px}
+.login button{width:100%}
+.actions button{padding:4px 8px;font-size:12px;margin-right:4px}
+</style></head><body>
+<header>
+<h1>🦁 Wilpattu Shared Safari – Admin</h1>
+<div id="hdr" hidden><span id="who" style="margin-right:10px;font-size:13px"></span><button id="logout" class="sec">Logout</button></div>
+</header>
+<main>
+<div id="login" class="card login">
+<h2>Admin Login</h2>
+<input id="email" type="email" placeholder="Admin email" autocomplete="username">
+<input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+<button id="loginBtn">Sign in</button>
+<div id="loginErr" class="err" hidden></div>
+<p class="m">Only approved admin emails can sign in.</p>
+</div>
+
+<div id="app" hidden>
+<div class="card">
+<div class="row">
+<input type="date" id="fdate">
+<select id="fsess"><option value="">All sessions</option><option value="morning">Morning</option><option value="evening">Evening</option><option value="full">Full-Day</option></select>
+<select id="fstat"><option value="">All status</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select>
+<input id="fsearch" placeholder="Search name / WhatsApp / ref">
+<button id="load">Load</button>
+</div>
+<div id="out"></div>
+</div>
+</div>
+</main>
+<script>
+const SB='https://wotuxveritzrhscsadpk.supabase.co',KEY='sb_publishable_HyxDY6a-N5k38iTN0nMIaA_wHb7b07U';
+const $=i=>document.getElementById(i),esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let tok=localStorage.getItem('adm_token');
+function hdr(){const on=!!tok;$('hdr').hidden=!on;$('login').hidden=on;$('app').hidden=!on;if(on){const e=localStorage.getItem('adm_email')||'';$('who').textContent=e}}
+async function signIn(){const e=$('email').value.trim().toLowerCase(),p=$('pass').value;$('loginErr').hidden=true;
+try{const r=await fetch(SB+'/auth/v1/token?grant_type=password',{method:'POST',headers:{'content-type':'application/json','apikey':KEY},body:JSON.stringify({email:e,password:p})});const j=await r.json();if(!r.ok||!j.access_token)throw new Error(j.error_description||j.msg||'Login failed');
+const u=j.user;const ok=await fetch(SB+'/rest/v1/admin_users?select=email&email=eq.'+encodeURIComponent(e),{headers:{apikey:KEY,Authorization:'Bearer '+j.access_token}}).then(r=>r.json());
+if(!Array.isArray(ok)||!ok.length)throw new Error('This email is not an admin.');
+tok=j.access_token;localStorage.setItem('adm_token',tok);localStorage.setItem('adm_email',e);hdr();load()}
+catch(x){$('loginErr').hidden=false;$('loginErr').textContent=x.message}}
+$('loginBtn').onclick=signIn;
+$('logout').onclick=()=>{localStorage.removeItem('adm_token');localStorage.removeItem('adm_email');tok=null;hdr()};
+async function load(){if(!tok)return;const d=$('fdate').value||new Date().toISOString().slice(0,10);$('fdate').value=d;
+const s=$('fsess').value,st=$('fstat').value,q=$('fsearch').value.trim();
+let url=SB+'/rest/v1/bookings?select=*&safari_date=eq.'+d+'&order=jeep_no.asc,created_at.asc';
+if(s)url+='&sess=eq.'+encodeURIComponent(s);
+if(st)url+='&status=eq.'+encodeURIComponent(st);
+if(q)url+='&or=(name.ilike.*'+encodeURIComponent(q)+'*,whatsapp.ilike.*'+encodeURIComponent(q)+'*,ref.ilike.*'+encodeURIComponent(q)+'*)';
+try{const r=await fetch(url,{headers:{apikey:KEY,Authorization:'Bearer '+tok}});if(!r.ok){if(r.status===401)throw new Error('Session expired');throw new Error('HTTP '+r.status)}
+const rows=await r.json();render(rows)}catch(x){$('out').innerHTML='<div class="err">'+esc(x.message)+'</div>';if(x.message==='Session expired'){tok=null;hdr()}}}
+function render(rows){const byJeep={};rows.forEach(b=>{(byJeep[b.jeep_no]=byJeep[b.jeep_no]||[]).push(b)});
+let h='';const keys=Object.keys(byJeep).sort((a,b)=>a-b);
+if(!keys.length){$('out').innerHTML='<p class="m">No bookings for this filter.</p>';return}
+keys.forEach(jn=>{h+='<div class="card jeep"><h3>Jeep '+jn+'</h3><table><tr><th>Ref</th><th>Name</th><th>WhatsApp</th><th>Session</th><th>Adults</th><th>Kids</th><th>Seats</th><th>Total</th><th>Status</th><th></th></tr>';
+byJeep[jn].forEach(b=>{
+const tot=(b.price_pp||0)*(b.adults||0);
+h+='<tr><td>'+esc(b.ref)+'</td><td>'+esc(b.name)+'</td><td>'+esc(b.whatsapp)+'</td><td>'+esc(b.sess)+'</td><td>'+esc(b.adults)+'</td><td>'+esc((b.kids||[]).length)+'</td><td>'+esc(b.seated)+'</td><td>LKR '+Number(tot).toLocaleString()+'</td><td><span class="badge '+esc(b.status)+'">'+esc(b.status)+'</span></td><td class="actions">'+
+(b.status==='pending'?'<button class="green" onclick="act(\''+esc(b.ref)+'\',\'confirmed\')">✓</button><button class="red" onclick="act(\''+esc(b.ref)+'\',\'rejected\')">✕</button>':'')+
+(b.status==='confirmed'?'<button class="red" onclick="act(\''+esc(b.ref)+'\',\'cancelled\')">Cancel</button>':'')+
+'</td></tr>'});
+h+='</table></div>'});
+$('out').innerHTML=h}
+async function act(ref,status){if(!confirm('Change status to "'+status+'"? This cannot be undone.'))return;
+try{const r=await fetch(SB+'/rest/v1/bookings?ref=eq.'+encodeURIComponent(ref),{method:'PATCH',headers:{'content-type':'application/json',apikey:KEY,Authorization:'Bearer '+tok,'Prefer':'return=minimal'},body:JSON.stringify({status})});if(!r.ok)throw new Error('HTTP '+r.status);load()}catch(x){alert(x.message)}}
+window.act=act;
+$('load').onclick=load;['fdate','fsess','fstat','fsearch'].forEach(i=>$(i).addEventListener('change',load));
+if(tok){hdr();load()}else{hdr()}
+</script></body></html>
